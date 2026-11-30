@@ -1,53 +1,55 @@
 package com.nerdsyntax.juntalucas.core.navigation
 
 import android.net.Uri
-import com.nerdsyntax.juntalucas.core.data.salesUserMessage
-import androidx.compose.runtime.*
-import com.nerdsyntax.juntalucas.feature.business.data.FirebaseProductPhotoRepository
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import com.nerdsyntax.juntalucas.core.session.BusinessSetupStatus
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.navArgument
 import androidx.navigation.compose.*
+import androidx.navigation.navArgument
+import com.nerdsyntax.juntalucas.core.data.salesUserMessage
+import com.nerdsyntax.juntalucas.core.session.BusinessSetupStatus
 import com.nerdsyntax.juntalucas.core.session.SessionViewModel
 import com.nerdsyntax.juntalucas.di.AppContainer
 import com.nerdsyntax.juntalucas.di.AppViewModelFactory
 import com.nerdsyntax.juntalucas.di.ProductViewModelFactory
+import com.nerdsyntax.juntalucas.feature.admin.ui.AdminDashboardScreen
+import com.nerdsyntax.juntalucas.feature.ai.ui.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.account.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.login.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.recovery.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.register.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.verify.*
 import com.nerdsyntax.juntalucas.feature.auth.ui.welcome.*
-import com.nerdsyntax.juntalucas.feature.onboarding.ui.*
+import com.nerdsyntax.juntalucas.feature.business.data.FirebaseProductPhotoRepository
+import com.nerdsyntax.juntalucas.feature.business.ui.*
+import com.nerdsyntax.juntalucas.feature.business.ui.product.*
 import com.nerdsyntax.juntalucas.feature.dashboard.ui.*
+import com.nerdsyntax.juntalucas.feature.employee.ui.EmployeeHomeScreen
 import com.nerdsyntax.juntalucas.feature.movements.data.FirebaseExpensesRepository
 import com.nerdsyntax.juntalucas.feature.movements.data.FirebaseSalesRepository
 import com.nerdsyntax.juntalucas.feature.movements.domain.Expense
 import com.nerdsyntax.juntalucas.feature.movements.ui.*
-import com.nerdsyntax.juntalucas.feature.business.ui.*
-import com.nerdsyntax.juntalucas.feature.business.ui.product.*
-import com.nerdsyntax.juntalucas.feature.ai.ui.*
-import com.nerdsyntax.juntalucas.feature.profile.ui.*
+import com.nerdsyntax.juntalucas.feature.onboarding.ui.*
 import com.nerdsyntax.juntalucas.feature.paywall.ui.PaywallScreen
-import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Color
+import com.nerdsyntax.juntalucas.feature.profile.ui.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val EDIT_SALE_PATH = "edit_sale"
 private const val EDIT_SALE_ID = "saleId"
@@ -94,6 +96,7 @@ fun AppNavigation() {
             else -> sessionViewModel.refreshBusiness()
         }
     }
+
     LaunchedEffect(currentRoute) {
         if (currentRoute != Routes.AI && currentRoute != Routes.AI_CHAT) {
             showBottomBar = true
@@ -103,9 +106,24 @@ fun AppNavigation() {
     LaunchedEffect(session, currentRoute) {
         if (currentRoute == null || currentRoute == Routes.SPLASH) return@LaunchedEffect
 
+        if (session.canAccessDashboard && session.isAdmin) {
+            if (currentRoute != Routes.ADMIN_DASHBOARD) {
+                navController.navigateAndClear(Routes.ADMIN_DASHBOARD)
+            }
+            return@LaunchedEffect
+        }
+
+        if (session.canAccessDashboard && session.isEmployee) {
+            if (currentRoute != Routes.EMPLOYEE_HOME) {
+                navController.navigateAndClear(Routes.EMPLOYEE_HOME)
+            }
+            return@LaunchedEffect
+        }
+
         val routeForSession = when (currentRoute) {
             EDIT_EXPENSE_ROUTE -> Routes.ADD_EXPENSE
             EDIT_SALE_ROUTE -> Routes.ADD_SALE
+            Routes.TEAM -> Routes.PROFILE
             else -> currentRoute
         }
         val target = sessionDestination(session, routeForSession)
@@ -114,7 +132,7 @@ fun AppNavigation() {
 
     Scaffold(
         bottomBar = {
-            if (session.canAccessDashboard && currentRoute in bottomRoutes && showBottomBar) {
+            if (session.canAccessDashboard && !session.isAdmin && !session.isEmployee && currentRoute in bottomRoutes && showBottomBar) {
                 AppBottomNavigation(currentRoute, navController::navigateToBottomRoute)
             }
         }
@@ -157,6 +175,20 @@ fun AppNavigation() {
                 }
             }
 
+            composable(Routes.ADMIN_DASHBOARD) {
+                if (!session.isAdmin) return@composable
+                AdminDashboardScreen(
+                    onLogout = sessionViewModel::logout
+                )
+            }
+
+            composable(Routes.EMPLOYEE_HOME) {
+                if (!session.isEmployee) return@composable
+                EmployeeHomeScreen(
+                    ownerUid = session.activeBusinessUid,
+                    onLogout = sessionViewModel::logout
+                )
+            }
             composable(Routes.WELCOME) {
                 WelcomeScreen(
                     onNavigateToRegister = { navController.navigate(Routes.REGISTER) },
@@ -202,6 +234,7 @@ fun AppNavigation() {
                     onLogout = vm::logout
                 )
             }
+
             composable(Routes.BUSINESS_INFO) {
                 if (!session.isEmailVerified || session.businessSetupStatus != BusinessSetupStatus.REQUIRED) return@composable
                 val vm: OnboardingViewModel = viewModel(factory = factory)
@@ -300,8 +333,8 @@ fun AppNavigation() {
 
                 DashboardScreen(
                     state = state,
-                    onNavigateToAi = { navController.navigateToBottomRoute(Routes.AI) },
-                    onNavigateToMonthlyAnalysis = { navController.navigateToBottomRoute(Routes.AI) },
+                    onNavigateToAi = { if (!session.isEmployee) navController.navigateToBottomRoute(Routes.AI) },
+                    onNavigateToMonthlyAnalysis = { if (!session.isEmployee) navController.navigateToBottomRoute(Routes.AI) },
                     onPeriodApplied = vm::applyPeriod,
                     onFilterSelected = vm::selectFilter,
                     onCustomStart = vm::onCustomStart,
@@ -550,7 +583,7 @@ fun AppNavigation() {
             }
 
             composable(Routes.AI) {
-                if (!session.canAccessDashboard) return@composable
+                if (!session.canAccessDashboard || session.isEmployee) return@composable
                 val vm: AiViewModel = viewModel(factory = factory)
                 val state by vm.uiState.collectAsStateWithLifecycle()
 
@@ -562,7 +595,7 @@ fun AppNavigation() {
             }
 
             composable(Routes.AI_CHAT) { navBackStackEntry ->
-                if (!session.canAccessDashboard) return@composable
+                if (!session.canAccessDashboard || session.isEmployee) return@composable
 
                 val parentEntry = remember(key1 = navBackStackEntry) { navController.getBackStackEntry(Routes.AI) }
                 val vm: AiViewModel = viewModel(viewModelStoreOwner = parentEntry, factory = factory)
@@ -590,6 +623,8 @@ fun AppNavigation() {
                 ProfileScreen(
                     state = state,
                     vm = vm,
+                    isEmployee = session.isEmployee,
+                    onNavigateToTeam = { navController.navigate(Routes.TEAM) },
                     onNavigateToAccount = { navController.navigate(Routes.ACCOUNT) },
                     onNavigateToEditBusiness = {
                         businessVm.onTabSelected(BusinessTab.INFORMACION)

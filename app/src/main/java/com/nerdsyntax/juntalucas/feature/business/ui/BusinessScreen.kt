@@ -38,6 +38,7 @@ import com.nerdsyntax.juntalucas.feature.movements.domain.SaleDates
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import com.nerdsyntax.juntalucas.feature.profile.ui.EmployeesTabContent
 
 private val DarkBlue = Color(0xFF0F2A4A)
 private val HeaderGradientEnd = Color(0xFF2E1A68)
@@ -90,6 +91,9 @@ fun BusinessScreen(
     onEditRegisteredExpense: ((String) -> Unit)? = null,
     onAddRegisteredExpense: (() -> Unit)? = null
 ) {
+    var showCreateEmployeeDialog by remember { mutableStateOf(false) }
+    var canAddEmployee by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -106,48 +110,58 @@ fun BusinessScreen(
                 onRetry = onRetry
             )
 
-            if (state.selectedTab == BusinessTab.GASTOS) {
-                BusinessExpensesTab(
-                    registered = registeredExpensesState,
-                    onRetryRegistered = onRetryRegisteredExpenses,
-                    onEditRegistered = onEditRegisteredExpense,
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(
-                            horizontal = 20.dp,
-                            vertical = 20.dp
-                        )
-                ) {
-                    if (state.selectedTab == BusinessTab.PRODUCTOS) {
-                        ProductsTabContent(
-                            state = state,
-                            onSearchChange = onSearchChange,
-                            onFilterSelected = onFilterSelected,
-                            onEditProduct = onEditProduct,
-                            onDeactivateProduct = onDeactivateProduct,
-                            onRetry = onRetry
-                        )
-                    } else {
-                        InfoTabContent(
-                            state = state,
-                            onRetry = onRetry,
-                            onStartEditing = onStartEditingBusiness,
-                            onCancelEditing = onCancelEditingBusiness,
-                            onSave = onSaveBusiness,
-                            onNameChange = onBusinessNameChange,
-                            onRubroChange = onBusinessRubroChange,
-                            onRegionChange = onBusinessRegionChange,
-                            onComunaChange = onBusinessComunaChange,
-                            onMetaChange = onBusinessMetaChange
-                        )
-                    }
+            when (state.selectedTab) {
+                BusinessTab.GASTOS -> {
+                    BusinessExpensesTab(
+                        registered = registeredExpensesState,
+                        onRetryRegistered = onRetryRegisteredExpenses,
+                        onEditRegistered = onEditRegisteredExpense,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                    Spacer(modifier = Modifier.height(90.dp))
+                BusinessTab.EMPLEADOS -> {
+                    EmployeesTabContent(
+                        showCreateDialog = showCreateEmployeeDialog,
+                        onDismissCreateDialog = { showCreateEmployeeDialog = false },
+                        onCanAddChange = { canAddEmployee = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                else -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 20.dp)
+                    ) {
+                        if (state.selectedTab == BusinessTab.PRODUCTOS) {
+                            ProductsTabContent(
+                                state = state,
+                                onSearchChange = onSearchChange,
+                                onFilterSelected = onFilterSelected,
+                                onEditProduct = onEditProduct,
+                                onDeactivateProduct = onDeactivateProduct,
+                                onRetry = onRetry
+                            )
+                        } else {
+                            InfoTabContent(
+                                state = state,
+                                onRetry = onRetry,
+                                onStartEditing = onStartEditingBusiness,
+                                onCancelEditing = onCancelEditingBusiness,
+                                onSave = onSaveBusiness,
+                                onNameChange = onBusinessNameChange,
+                                onRubroChange = onBusinessRubroChange,
+                                onRegionChange = onBusinessRegionChange,
+                                onComunaChange = onBusinessComunaChange,
+                                onMetaChange = onBusinessMetaChange
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(90.dp))
+                    }
                 }
             }
         }
@@ -168,6 +182,16 @@ fun BusinessScreen(
                 icon = Icons.Default.Add,
                 onClick = { onAddRegisteredExpense?.invoke() },
                 enabled = onAddRegisteredExpense != null,
+                elevation = 3.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(24.dp)
+            )
+        } else if (state.selectedTab == BusinessTab.EMPLEADOS && canAddEmployee) {
+            GradientButton(
+                text = "Agregar",
+                icon = Icons.Default.Add,
+                onClick = { showCreateEmployeeDialog = true },
                 elevation = 3.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -246,28 +270,31 @@ private fun BusinessHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             TabPill(
-                text = "Productos y servicios",
+                text = "Productos",
                 isSelected = selectedTab == BusinessTab.PRODUCTOS,
-                modifier = Modifier.weight(1.6f),
-                onClick = {
-                    onTabSelected(BusinessTab.PRODUCTOS)
-                }
+                modifier = Modifier.weight(1f),
+                onClick = { onTabSelected(BusinessTab.PRODUCTOS) }
             )
 
             TabPill(
                 text = "Gastos",
                 isSelected = selectedTab == BusinessTab.GASTOS,
-                modifier = Modifier.weight(0.8f),
+                modifier = Modifier.weight(0.85f),
                 onClick = { onTabSelected(BusinessTab.GASTOS) }
             )
 
             TabPill(
-                text = "Información",
+                text = "Info",
                 isSelected = selectedTab == BusinessTab.INFORMACION,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    onTabSelected(BusinessTab.INFORMACION)
-                }
+                modifier = Modifier.weight(0.75f),
+                onClick = { onTabSelected(BusinessTab.INFORMACION) }
+            )
+
+            TabPill(
+                text = "Empleados",
+                isSelected = selectedTab == BusinessTab.EMPLEADOS,
+                modifier = Modifier.weight(1.1f),
+                onClick = { onTabSelected(BusinessTab.EMPLEADOS) }
             )
         }
     }

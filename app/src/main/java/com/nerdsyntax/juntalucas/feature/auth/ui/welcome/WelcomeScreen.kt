@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.Analytics
@@ -15,7 +17,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,124 +46,133 @@ fun WelcomeScreen(
     onNavigateToLogin: () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBlue)
+            .verticalScroll(rememberScrollState())
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .background(DarkBlue)
-                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .statusBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(modifier = Modifier.height(24.dp))
+            Image(
+                painter = painterResource(id = R.drawable.logo_autonomia),
+                contentDescription = "Logo de AutonomIA",
+                modifier = Modifier
+                    .size(64.dp)
+                    .padding(bottom = 10.dp)
+            )
 
-                Image(
-                    painter = painterResource(id = R.drawable.logo_autonomia),
-                    contentDescription = "Logo de AutonomIA",
-                    modifier = Modifier
-                        .size(72.dp)
-                        .padding(bottom = 12.dp)
-                )
-
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(style = SpanStyle(color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, letterSpacing = 0.5.sp)) {
-                            append("Autonom")
-                        }
-                        withStyle(style = SpanStyle(color = Color(0xFF9333EA), fontWeight = FontWeight.ExtraBold, fontSize = 32.sp)) {
-                            append("IA")
-                        }
-                    }
-                )
-                Text(
-                    text = "Inteligencia financiera para tu negocio",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        style = SpanStyle(
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 30.sp,
+                            letterSpacing = 0.5.sp
+                        )
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = BrandPurple.copy(alpha = 0.2f),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = "IA Local",
-                                tint = Color(0xFFC084FC),
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        Column {
-                            Text(
-                                text = "Copiloto inteligente",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Tu información procesada de forma local y segura para optimizar tu negocio.",
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
-                            )
-                        }
+                        append("Autonom")
+                    }
+                    withStyle(
+                        style = SpanStyle(
+                            color = Color(0xFF9333EA),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 30.sp
+                        )
+                    ) {
+                        append("IA")
                     }
                 }
-                Spacer(modifier = Modifier.weight(0.5f))
+            )
+            Text(
+                text = "Inteligencia financiera para tu negocio",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = BrandPurple.copy(alpha = 0.2f),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "IA Local",
+                            tint = Color(0xFFC084FC),
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(14.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Copiloto inteligente",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Tu información procesada de forma local y segura para optimizar tu negocio.",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
             }
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.25f),
+            modifier = Modifier.fillMaxWidth(),
             color = Color.White,
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             shadowElevation = 8.dp
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 32.dp, vertical = 36.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 28.dp)
             ) {
                 Text(
                     text = "Comprende y mejora tu negocio",
-                    fontSize = 26.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = DarkBlue,
-                    lineHeight = 32.sp
+                    lineHeight = 30.sp
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = "Registra tus movimientos, analiza tus resultados y recibe recomendaciones inteligentes para crecer de forma segura.",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     color = TextGray,
-                    lineHeight = 22.sp
+                    lineHeight = 20.sp
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,8 +185,8 @@ fun WelcomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
+
                 Surface(
                     onClick = onNavigateToRegister,
                     shape = RoundedCornerShape(16.dp),
@@ -186,7 +196,7 @@ fun WelcomeScreen(
                     Box(
                         modifier = Modifier
                             .background(PrimaryGradient)
-                            .padding(vertical = 16.dp),
+                            .padding(vertical = 15.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -199,11 +209,12 @@ fun WelcomeScreen(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+
                 OutlinedButton(
                     onClick = onNavigateToLogin,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
+                        .height(52.dp),
                     shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.5.dp, BorderLight),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkBlue)
@@ -215,15 +226,28 @@ fun WelcomeScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(18.dp))
+
                 Text(
                     text = buildAnnotatedString {
                         append("Al continuar aceptas nuestros ")
-                        withStyle(style = SpanStyle(textDecoration = TextDecoration.Underline, color = DarkBlue, fontWeight = FontWeight.Medium)) {
+                        withStyle(
+                            style = SpanStyle(
+                                textDecoration = TextDecoration.Underline,
+                                color = DarkBlue,
+                                fontWeight = FontWeight.Medium
+                            )
+                        ) {
                             append("Términos")
                         }
                         append(" y la ")
-                        withStyle(style = SpanStyle(textDecoration = TextDecoration.Underline, color = DarkBlue, fontWeight = FontWeight.Medium)) {
+                        withStyle(
+                            style = SpanStyle(
+                                textDecoration = TextDecoration.Underline,
+                                color = DarkBlue,
+                                fontWeight = FontWeight.Medium
+                            )
+                        ) {
                             append("Privacidad")
                         }
                     },

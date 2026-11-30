@@ -3,8 +3,10 @@ package com.nerdsyntax.juntalucas.feature.business.ui
 enum class BusinessTab {
     PRODUCTOS,
     INFORMACION,
-    GASTOS
+    GASTOS,
+    EMPLEADOS
 }
+
 
 data class ProductItem(
     val id: String,

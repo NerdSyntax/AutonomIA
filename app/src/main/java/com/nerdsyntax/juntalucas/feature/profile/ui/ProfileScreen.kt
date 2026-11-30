@@ -55,6 +55,7 @@ private val LightGrayBg = Color(0xFFF8FAFC)
 private val SectionTextGray = Color(0xFF94A3B8)
 private val TextGray = Color(0xFF475569)
 private val DividerColor = Color(0xFFF1F5F9)
+private val BorderLight = Color(0xFFE2E8F0)
 private val RedLogout = Color(0xFFDC2626)
 
 private val BrandPurple = Color(0xFF7C3AED)
@@ -69,6 +70,7 @@ private val ProfilePurpleGradient = Brush.horizontalGradient(
 fun ProfileScreen(
     state: ProfileUiState,
     vm: ProfileViewModel,
+    isEmployee: Boolean = false,
     onNavigateToAccount: (() -> Unit)? = null,
     onNavigateToEditBusiness: (() -> Unit)? = null
 ) {
@@ -86,7 +88,7 @@ fun ProfileScreen(
     var cancelling by remember { mutableStateOf(false) }
     var cancellationError by remember { mutableStateOf<String?>(null) }
 
-    val canManagePlan = plan.subscriptionId != null &&
+    val canManagePlan = !isEmployee && plan.subscriptionId != null &&
             (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     fun openCancellation(changePlan: Boolean) {
@@ -104,7 +106,7 @@ fun ProfileScreen(
         }
     }
 
-    if (showPlans) {
+    if (showPlans && !isEmployee) {
         BackHandler { showPlans = false }
         PaywallScreen(
             onClose = { showPlans = false },
@@ -117,39 +119,63 @@ fun ProfileScreen(
     when (dialog) {
         ProfileDialog.SUBSCRIPTION -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("Mi suscripción") },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Mi suscripción",
+                    color = DarkBlue,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        "Plan en AutonomIA: ${plan.label}",
+                        text = "Plan en AutonomIA: ${plan.label}",
+                        color = TextGray,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     if (canManagePlan) {
                         OutlinedButton(
                             onClick = { openCancellation(false) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, RedLogout.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = RedLogout),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Cancelar renovación")
+                            Text("Cancelar renovación", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             },
             confirmButton = {
                 if (canManagePlan) {
-                    Button(onClick = { openCancellation(true) }) {
-                        Text("Cambiar plan")
+                    Button(
+                        onClick = { openCancellation(true) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBlue)
+                    ) {
+                        Text("Cambiar plan", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 } else if (plan.id == "FREE") {
-                    Button(onClick = {
-                        dialog = null
-                        showPlans = true
-                    }) {
-                        Text("Ver planes")
+                    Button(
+                        onClick = {
+                            dialog = null
+                            showPlans = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = DarkBlue)
+                    ) {
+                        Text("Ver planes", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialog = null }) { Text("Cerrar") }
+                TextButton(onClick = { dialog = null }) {
+                    Text("Cerrar", color = SectionTextGray, fontWeight = FontWeight.Bold)
+                }
             }
         )
 
@@ -161,26 +187,40 @@ fun ProfileScreen(
                 dismissOnBackPress = !cancelling,
                 dismissOnClickOutside = !cancelling
             ),
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
             title = {
-                Text(if (changingPlan) "Cambiar plan" else "Cancelar renovación")
+                Text(
+                    text = if (changingPlan) "Cambiar plan" else "Cancelar renovación",
+                    color = DarkBlue,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (changingPlan) {
+                        text = if (changingPlan) {
                             "Cancelaremos tu renovación de prueba. Tu cuenta quedará en Gratis hasta que confirmemos el pago del nuevo plan."
                         } else {
                             "Cancelaremos tu renovación de prueba. Tu cuenta volverá a Gratis cuando Mercado Pago lo confirme."
-                        }
+                        },
+                        color = TextGray,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     )
                     cancellationError?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error)
+                        Text(it, color = RedLogout, fontSize = 13.sp)
                     }
                 }
             },
             confirmButton = {
                 Button(
                     enabled = !cancelling && subscriptionToCancel != null,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (changingPlan) DarkBlue else RedLogout
+                    ),
                     onClick = confirm@{
                         val expectedId = subscriptionToCancel ?: return@confirm
                         val auth = FirebaseAuth.getInstance()
@@ -238,11 +278,13 @@ fun ProfileScreen(
                     }
                 ) {
                     Text(
-                        when {
+                        text = when {
                             cancelling -> "Cancelando…"
                             changingPlan -> "Cancelar y ver planes"
                             else -> "Confirmar cancelación"
-                        }
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             },
@@ -251,7 +293,7 @@ fun ProfileScreen(
                     enabled = !cancelling,
                     onClick = { dialog = ProfileDialog.SUBSCRIPTION }
                 ) {
-                    Text("Volver")
+                    Text("Volver", color = SectionTextGray, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -267,16 +309,38 @@ fun ProfileScreen(
 
         ProfileDialog.FEEDBACK -> AlertDialog(
             onDismissRequest = { dialog = ProfileDialog.HELP },
-            title = { Text("Compartir un comentario") },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Compartir un comentario",
+                    color = DarkBlue,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Escribe tu comentario y elige la aplicación y el destinatario para compartirlo.")
+                    Text(
+                        text = "Escribe tu comentario y elige la aplicación y el destinatario para compartirlo.",
+                        color = TextGray,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    )
                     OutlinedTextField(
                         value = feedback,
                         onValueChange = { feedback = it.take(2000) },
-                        label = { Text("Tu comentario") },
+                        label = { Text("Tu comentario", color = TextGray) },
                         minLines = 3,
                         maxLines = 6,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrandPurple,
+                            unfocusedBorderColor = BorderLight,
+                            focusedTextColor = DarkBlue,
+                            unfocusedTextColor = DarkBlue,
+                            cursorColor = BrandPurple
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -284,6 +348,8 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     enabled = feedback.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBlue),
                     onClick = {
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -299,11 +365,13 @@ fun ProfileScreen(
                         }
                     }
                 ) {
-                    Text("Compartir")
+                    Text("Compartir", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialog = ProfileDialog.HELP }) { Text("Volver") }
+                TextButton(onClick = { dialog = ProfileDialog.HELP }) {
+                    Text("Volver", color = SectionTextGray, fontWeight = FontWeight.Bold)
+                }
             }
         )
 
@@ -324,18 +392,40 @@ fun ProfileScreen(
 
         ProfileDialog.LOGOUT -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("¿Cerrar sesión?") },
-            text = { Text("Tendrás que iniciar sesión nuevamente para acceder a tu negocio.") },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "¿Cerrar sesión?",
+                    color = DarkBlue,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Tendrás que iniciar sesión nuevamente para acceder a tu negocio.",
+                    color = TextGray,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    dialog = null
-                    vm.logout()
-                }) {
-                    Text("Cerrar sesión", color = RedLogout)
+                Button(
+                    onClick = {
+                        dialog = null
+                        vm.logout()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = RedLogout)
+                ) {
+                    Text("Cerrar sesión", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { dialog = null }) { Text("Volver") }
+                TextButton(onClick = { dialog = null }) {
+                    Text("Volver", color = SectionTextGray, fontWeight = FontWeight.Bold)
+                }
             }
         )
 
@@ -353,7 +443,7 @@ fun ProfileScreen(
         )
     }
 
-    if (state.isEditingBusiness) {
+    if (state.isEditingBusiness && !isEmployee) {
         EditBusinessDialog(
             businessName = state.editBusinessNameInput,
             rubro = state.editRubroInput,
@@ -478,27 +568,31 @@ fun ProfileScreen(
             title = "Moneda",
             value = state.moneda
         )
-        ProfileListItem(
-            icon = Icons.Outlined.Edit,
-            iconTint = BrandPurple,
-            title = "Editar negocio",
-            onClick = { onNavigateToEditBusiness?.invoke() ?: vm.abrirEditarNegocio() }
-        )
+        if (!isEmployee) {
+            ProfileListItem(
+                icon = Icons.Outlined.Edit,
+                iconTint = BrandPurple,
+                title = "Editar negocio",
+                onClick = { onNavigateToEditBusiness?.invoke() ?: vm.abrirEditarNegocio() }
+            )
+        }
 
-        SectionHeader("SUSCRIPCIONES")
-        ProfileListItem(
-            icon = Icons.Outlined.Payments,
-            iconTint = BrandPurple,
-            title = "Mi suscripción",
-            value = plan.label,
-            onClick = {
-                if (canManagePlan) {
-                    dialog = ProfileDialog.SUBSCRIPTION
-                } else {
-                    showPlans = true
+        if (!isEmployee) {
+            SectionHeader("SUSCRIPCIONES")
+            ProfileListItem(
+                icon = Icons.Outlined.Payments,
+                iconTint = BrandPurple,
+                title = "Mi suscripción",
+                value = plan.label,
+                onClick = {
+                    if (canManagePlan) {
+                        dialog = ProfileDialog.SUBSCRIPTION
+                    } else {
+                        showPlans = true
+                    }
                 }
-            }
-        )
+            )
+        }
 
         SectionHeader("CONFIGURACIÓN")
         ProfileListItem(
@@ -507,12 +601,14 @@ fun ProfileScreen(
             title = "Notificaciones del dispositivo",
             onClick = { context.openProfileNotificationSettings() }
         )
-        ProfileListItem(
-            icon = Icons.Outlined.FileDownload,
-            iconTint = Color(0xFF10B981),
-            title = "Exportar movimientos (CSV)",
-            onClick = { vm.exportarDatosCsv(context) }
-        )
+        if (!isEmployee) {
+            ProfileListItem(
+                icon = Icons.Outlined.FileDownload,
+                iconTint = Color(0xFF10B981),
+                title = "Exportar movimientos (CSV)",
+                onClick = { vm.exportarDatosCsv(context) }
+            )
+        }
 
         SectionHeader("PRIVACIDAD Y SEGURIDAD")
         if (onNavigateToAccount != null) {
@@ -545,24 +641,26 @@ fun ProfileScreen(
             onClick = { dialog = ProfileDialog.ABOUT }
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
-        OutlinedButton(
-            onClick = { vm.eliminarDatosDePrueba() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEA580C))
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.DeleteSweep,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text("Limpiar datos de prueba", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (!isEmployee) {
+            Spacer(modifier = Modifier.height(32.dp))
+            OutlinedButton(
+                onClick = { vm.eliminarDatosDePrueba() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEA580C))
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteSweep,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("Limpiar datos de prueba", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -621,7 +719,10 @@ private fun EditUserDialog(
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = BrandPurple,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
+                        unfocusedBorderColor = BorderLight,
+                        focusedTextColor = DarkBlue,
+                        unfocusedTextColor = DarkBlue,
+                        cursorColor = BrandPurple
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -633,7 +734,7 @@ private fun EditUserDialog(
                     enabled = false,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        disabledBorderColor = Color(0xFFE2E8F0),
+                        disabledBorderColor = BorderLight,
                         disabledTextColor = TextGray.copy(alpha = 0.7f)
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -678,6 +779,14 @@ private fun EditBusinessDialog(
     onDismiss: () -> Unit,
     onSave: () -> Unit
 ) {
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = BrandPurple,
+        unfocusedBorderColor = BorderLight,
+        focusedTextColor = DarkBlue,
+        unfocusedTextColor = DarkBlue,
+        cursorColor = BrandPurple
+    )
+
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         containerColor = Color.White,
@@ -699,10 +808,7 @@ private fun EditBusinessDialog(
                     singleLine = true,
                     enabled = !isSaving,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandPurple,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
-                    ),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -712,10 +818,7 @@ private fun EditBusinessDialog(
                     singleLine = true,
                     enabled = !isSaving,
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandPurple,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
-                    ),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -727,10 +830,7 @@ private fun EditBusinessDialog(
                     enabled = !isSaving,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandPurple,
-                        unfocusedBorderColor = Color(0xFFE2E8F0)
-                    ),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -864,25 +964,45 @@ private fun ProfileTextDialog(
 ) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(title) },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = title,
+                color = DarkBlue,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Text(
                 text = body,
+                color = TextGray,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 modifier = Modifier
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState())
             )
         },
         confirmButton = {
-            if (action == null) {
-                TextButton(onClick = onClose) { Text("Cerrar") }
-            } else {
-                Button(onClick = action.second) { Text(action.first) }
+            Button(
+                onClick = action?.second ?: onClose,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBlue)
+            ) {
+                Text(
+                    text = action?.first ?: "Cerrar",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
             if (action != null) {
-                TextButton(onClick = onClose) { Text("Volver") }
+                TextButton(onClick = onClose) {
+                    Text("Volver", color = SectionTextGray, fontWeight = FontWeight.Bold)
+                }
             }
         }
     )

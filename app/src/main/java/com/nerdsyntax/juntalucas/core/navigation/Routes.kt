@@ -24,13 +24,14 @@ object Routes {
     const val AI = "ai"
     const val PROFILE = "profile"
 
-    // Cuenta
     const val ACCOUNT = "account"
 
-    // Inteligencia artificial
     const val AI_CHAT = "ai_chat"
     const val AI_MONTHLY = "ai_monthly"
 
-    // Se conserva hasta actualizar el flujo anterior.
     const val AI_LOADING = "ai_loading"
+
+    const val ADMIN_DASHBOARD = "admin_dashboard"
+    const val TEAM = "team"
+    const val EMPLOYEE_HOME = "employee_home"
 }

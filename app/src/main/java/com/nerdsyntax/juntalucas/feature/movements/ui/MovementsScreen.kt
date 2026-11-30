@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import com.nerdsyntax.juntalucas.feature.movements.domain.SaleDates
 private val DarkBlue = Color(0xFF0F2A4A)
 private val LightBg = Color(0xFFF8FAFC)
 private val TextGray = Color(0xFF475569)
+private val TextMuted = Color(0xFF94A3B8)
 private val BorderLight = Color(0xFFE2E8F0)
 
 private val GreenPos = Color(0xFF15803D)
@@ -365,6 +369,9 @@ fun MovementsScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             unfocusedContainerColor = Color.White,
                             focusedContainerColor = Color.White,
+                            focusedTextColor = DarkBlue,
+                            unfocusedTextColor = DarkBlue,
+                            cursorColor = BrandPurple,
                             unfocusedBorderColor = Color.Transparent,
                             focusedBorderColor = BrandPurple
                         ),
@@ -697,19 +704,34 @@ private fun MovementDetailSheet(
     onEdit: (() -> Unit)?,
     onRequestDelete: (() -> Unit)?
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val accentColor = if (movement.isIncome) GreenPos else RedNeg
+    val badgeBg = if (movement.isIncome) GreenSoftBg else RedSoftBg
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = BorderLight) }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = if (movement.isIncome) "Detalle de venta" else "Detalle de gasto",
-                color = TextGray,
-                fontSize = 14.sp
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = badgeBg
+            ) {
+                Text(
+                    text = if (movement.isIncome) "Detalle de venta" else "Detalle de gasto",
+                    color = accentColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
 
             Text(
                 text = movement.title,
@@ -720,23 +742,50 @@ private fun MovementDetailSheet(
 
             Text(
                 text = movement.amount,
-                color = if (movement.isIncome) GreenPos else RedNeg,
-                fontSize = 28.sp,
+                color = accentColor,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold
             )
 
-            HorizontalDivider(color = BorderLight)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = LightBg,
+                border = BorderStroke(1.dp, BorderLight),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    DetailInfoRow(
+                        icon = Icons.Outlined.CalendarToday,
+                        label = "Fecha",
+                        value = movement.date
+                    )
+                    HorizontalDivider(color = BorderLight)
+                    DetailInfoRow(
+                        icon = Icons.Outlined.Payments,
+                        label = "Medio de pago",
+                        value = movement.paymentMethod
+                    )
+                }
+            }
 
-            Text(text = "Fecha: ${movement.date}", color = DarkBlue)
-            Text(text = "Medio de pago: ${movement.paymentMethod}", color = DarkBlue)
+            Spacer(modifier = Modifier.height(4.dp))
 
             if (onEdit != null) {
                 Button(
                     onClick = onEdit,
                     enabled = actionsEnabled,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DarkBlue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
                 ) {
-                    Text(if (movement.isIncome) "Editar venta" else "Editar gasto")
+                    Text(
+                        text = if (movement.isIncome) "Editar venta" else "Editar gasto",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
                 }
             }
 
@@ -744,13 +793,55 @@ private fun MovementDetailSheet(
                 OutlinedButton(
                     onClick = onRequestDelete,
                     enabled = actionsEnabled,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = RedNeg)
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, RedNeg.copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = RedNeg),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
                 ) {
-                    Text(if (movement.isIncome) "Eliminar venta" else "Eliminar gasto")
+                    Text(
+                        text = if (movement.isIncome) "Eliminar venta" else "Eliminar gasto",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DetailInfoRow(
+    icon: ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = BrandPurple,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            color = TextGray,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            color = DarkBlue,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
@@ -765,15 +856,33 @@ private fun DeleteMovementDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isSale) "¿Eliminar venta?" else "¿Eliminar gasto?") },
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = if (isSale) "¿Eliminar venta?" else "¿Eliminar gasto?",
+                color = DarkBlue,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Se eliminará «$title» y se actualizarán los totales.")
+                Text(
+                    text = "Se eliminará «$title» y se actualizarán los totales.",
+                    color = TextGray,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
                 if (isSale) {
-                    Text("Si la venta descontó stock, se devolverán sus unidades.")
+                    Text(
+                        text = "Si la venta descontó stock, se devolverán sus unidades.",
+                        color = TextGray,
+                        fontSize = 13.sp
+                    )
                 }
                 if (errorMessage != null) {
-                    Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                    Text(errorMessage, color = RedNeg, fontSize = 13.sp)
                 }
             }
         },
@@ -781,9 +890,14 @@ private fun DeleteMovementDialog(
             Button(
                 onClick = onConfirm,
                 enabled = !isDeleting,
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RedNeg)
             ) {
-                Text(if (isDeleting) "Eliminando…" else "Eliminar")
+                Text(
+                    text = if (isDeleting) "Eliminando…" else "Eliminar",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
@@ -791,7 +905,7 @@ private fun DeleteMovementDialog(
                 onClick = onDismiss,
                 enabled = !isDeleting
             ) {
-                Text("Cancelar")
+                Text("Cancelar", color = TextMuted, fontWeight = FontWeight.Bold)
             }
         }
     )

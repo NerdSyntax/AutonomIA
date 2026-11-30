@@ -40,7 +40,7 @@ class AddProductViewModel(
             precio = savedState["precio"] ?: "",
             costo = savedState["costo"] ?: "",
             descripcion = savedState["descripcion"] ?: "",
-            stockActual = savedState["stockActual"] ?: "0",
+            stockActual = savedState["stockActual"] ?: "1",
             stockMinimo = savedState["stockMinimo"] ?: "2",
             unidad = savedState["unidad"] ?: "unidad",
             isActive = savedState["isActive"] ?: true,
@@ -91,7 +91,7 @@ class AddProductViewModel(
                 stockMinimo = product.stockMinimum.toString(),
                 unidad = product.unit,
                 isActive = product.active,
-                trackStock = product.trackStock,
+                trackStock = product.isProduct,
                 storedPhotoPath = product.photoStoragePath,
                 errorMessage = null
             )
@@ -105,9 +105,10 @@ class AddProductViewModel(
         _uiState.update { transform(it).copy(errorMessage = null) }
         persist()
     }
+
     fun ocultarPaywallSuscripcion() = change { it.copy(mostrarPaywallSuscripcion = false) }
 
-    fun onIsProductChange(value: Boolean) = change { it.copy(isProduct = value) }
+    fun onIsProductChange(value: Boolean) = change { it.copy(isProduct = value, trackStock = value) }
     fun onNombreChange(value: String) = change { it.copy(nombre = value) }
     fun onCategoriaChange(value: String) = change { it.copy(categoria = value) }
     fun onPrecioChange(value: String) = change { it.copy(precio = value) }
@@ -140,12 +141,13 @@ class AddProductViewModel(
                 throw DataValidationException("Espera a que se cargue el producto.")
             }
 
-            fun stock(text: String): Long = text.trim()
+            fun parseStock(text: String, min: Long = 0L): Long = text.trim()
                 .takeIf { it.matches(Regex("[0-9]+")) }
                 ?.toLongOrNull()
-                ?.takeIf { it in 0..MAX_QUANTITY }
+                ?.takeIf { it in min..MAX_QUANTITY }
                 ?: throw DataValidationException(
-                    "El stock debe ser un entero entre 0 y 1.000.000."
+                    if (min >= 1L) "El stock inicial debe ser al menos 1 unidad."
+                    else "El stock debe ser un entero entre 0 y 1.000.000."
                 )
 
             val price = parseClp(state.precio)
@@ -160,7 +162,8 @@ class AddProductViewModel(
                     )
             }
 
-            val trackStock = state.isProduct && state.trackStock
+            val trackStock = state.isProduct
+            val minInitialStock = if (initialProductId == null) 1L else 0L
 
             CatalogProduct(
                 id = initialProductId ?: requestId,
@@ -171,10 +174,10 @@ class AddProductViewModel(
                 unitCost = unitCost,
                 active = state.isActive,
                 trackStock = trackStock,
-                stock = if (trackStock) stock(state.stockActual) else 0L,
+                stock = if (trackStock) parseStock(state.stockActual, min = minInitialStock) else 0L,
                 category = state.categoria.trim(),
                 description = state.descripcion.trim(),
-                stockMinimum = if (trackStock) stock(state.stockMinimo) else 0L,
+                stockMinimum = if (trackStock) parseStock(state.stockMinimo, min = 0L) else 0L,
                 unit = state.unidad.trim(),
                 isAsset = savedState.get<Boolean>("isAsset") ?: false
             ).also(::validateProduct)
@@ -210,10 +213,9 @@ class AddProductViewModel(
                             return@launch
                         }
                     }
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                 }
             }
-
 
             val productToSave = try {
                 val uri = state.selectedPhotoUri
