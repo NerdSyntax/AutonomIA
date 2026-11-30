@@ -30,6 +30,8 @@ data class DashboardUiState(
     val graficosDesdeCache: Boolean = false,
     val distribucionGastos: List<GastoCategoriaUi> = emptyList(),
     val ventasPorProducto: List<VentaProductoUi> = emptyList(),
+    val comparativaMesAnteriorTexto: String? = null,
+    val comparativaMesAnteriorPositiva: Boolean? = null
 )
 
 data class MovimientoUi(

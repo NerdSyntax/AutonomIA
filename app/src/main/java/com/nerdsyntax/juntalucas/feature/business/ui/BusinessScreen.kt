@@ -1,7 +1,7 @@
 package com.nerdsyntax.juntalucas.feature.business.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import com.nerdsyntax.juntalucas.feature.business.ui.product.StoredProductPhoto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,19 +26,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.nerdsyntax.juntalucas.core.format.formatClp
+import com.nerdsyntax.juntalucas.feature.business.ui.product.StoredProductPhoto
 import com.nerdsyntax.juntalucas.feature.movements.domain.Expense
 import com.nerdsyntax.juntalucas.feature.movements.domain.SaleDates
+import com.nerdsyntax.juntalucas.feature.profile.ui.EmployeesTabContent
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
-import com.nerdsyntax.juntalucas.feature.profile.ui.EmployeesTabContent
 
 private val DarkBlue = Color(0xFF0F2A4A)
 private val HeaderGradientEnd = Color(0xFF2E1A68)
@@ -91,8 +97,49 @@ fun BusinessScreen(
     onEditRegisteredExpense: ((String) -> Unit)? = null,
     onAddRegisteredExpense: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { FirebaseFirestore.getInstance() }
+    val auth = remember { FirebaseAuth.getInstance() }
+
     var showCreateEmployeeDialog by remember { mutableStateOf(false) }
     var canAddEmployee by remember { mutableStateOf(false) }
+    var productToRestock by remember { mutableStateOf<ProductItem?>(null) }
+    var isRestocking by remember { mutableStateOf(false) }
+
+    productToRestock?.let { product ->
+        QuickRestockDialog(
+            product = product,
+            isSaving = isRestocking,
+            onDismiss = { if (!isRestocking) productToRestock = null },
+            onConfirm = { delta ->
+                val uid = auth.currentUser?.uid
+                if (uid.isNullOrBlank()) {
+                    Toast.makeText(context, "Sesión no válida", Toast.LENGTH_SHORT).show()
+                    return@QuickRestockDialog
+                }
+                scope.launch {
+                    isRestocking = true
+                    val result = addProductStock(db, uid, product.id, delta)
+                    isRestocking = false
+                    result.onSuccess { newStock ->
+                        productToRestock = null
+                        Toast.makeText(
+                            context,
+                            "Stock actualizado: " + newStock + " unidades",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            err.localizedMessage ?: "No se pudo actualizar el stock",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -107,6 +154,7 @@ fun BusinessScreen(
                 isLoading = state.isLoading,
                 errorMessage = state.errorMessage,
                 onEditProduct = onEditProduct,
+                onQuickRestock = { productToRestock = it },
                 onRetry = onRetry
             )
 
@@ -142,6 +190,7 @@ fun BusinessScreen(
                                 onSearchChange = onSearchChange,
                                 onFilterSelected = onFilterSelected,
                                 onEditProduct = onEditProduct,
+                                onQuickRestock = { productToRestock = it },
                                 onDeactivateProduct = onDeactivateProduct,
                                 onRetry = onRetry
                             )
@@ -202,6 +251,191 @@ fun BusinessScreen(
 }
 
 @Composable
+private fun QuickRestockDialog(
+    product: ProductItem,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (Long) -> Unit
+) {
+    var addText by remember { mutableStateOf("") }
+    val currentStock = remember(product.stock) {
+        Regex("\\d+").find(product.stock)?.value?.toLongOrNull() ?: 0L
+    }
+    val delta = addText.toLongOrNull() ?: 0L
+    val newStock = currentStock + delta
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text(
+                    text = "Reponer stock",
+                    color = DarkBlue,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = product.name,
+                    color = TextGray,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(LightBg, RoundedCornerShape(14.dp))
+                        .border(1.dp, BorderGray, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Stock actual", color = TextGray, fontSize = 11.sp)
+                        Text(
+                            text = currentStock.toString(),
+                            color = DarkBlue,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ArrowForward,
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Nuevo stock", color = TextGray, fontSize = 11.sp)
+                        Text(
+                            text = newStock.toString(),
+                            color = if (delta > 0) GreenText else DarkBlue,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(1L, 5L, 10L, 20L).forEach { step ->
+                        Surface(
+                            onClick = {
+                                if (!isSaving) {
+                                    addText = (delta + step).coerceAtMost(999_999L).toString()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = LightPurple,
+                            border = BorderStroke(1.dp, PurpleAi.copy(alpha = 0.35f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "+" + step,
+                                    color = PurpleText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = addText,
+                    onValueChange = { addText = it.filter(Char::isDigit).take(6) },
+                    enabled = !isSaving,
+                    label = { Text("Unidades a sumar") },
+                    placeholder = { Text("Ej: 15", color = TextMuted) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PurpleAi,
+                        unfocusedBorderColor = BorderGray,
+                        focusedLabelColor = PurpleAi,
+                        focusedTextColor = DarkBlue,
+                        unfocusedTextColor = DarkBlue,
+                        cursorColor = PurpleAi
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving && delta > 0L,
+                onClick = { onConfirm(delta) },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DarkBlue)
+            ) {
+                Text(
+                    text = if (isSaving) "Guardando..." else "Sumar stock",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                enabled = !isSaving,
+                onClick = onDismiss
+            ) {
+                Text("Cancelar", color = TextMuted, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+private suspend fun addProductStock(
+    db: FirebaseFirestore,
+    ownerUid: String,
+    productId: String,
+    delta: Long
+): Result<Long> {
+    return try {
+        if (delta <= 0L) return Result.failure(IllegalArgumentException("Ingresa una cantidad mayor a 0"))
+        val ref = db.collection("users")
+            .document(ownerUid)
+            .collection("products")
+            .document(productId)
+
+        val updatedStock = db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            if (!snap.exists() || snap.getString("userId") != ownerUid) {
+                throw IllegalStateException("El producto ya no existe")
+            }
+            val current = snap.getLong("stock") ?: 0L
+            val next = Math.addExact(current, delta)
+            tx.update(
+                ref,
+                mapOf(
+                    "stock" to next,
+                    "trackStock" to true
+                )
+            )
+            next
+        }.await()
+
+        Result.success(updatedStock)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+
+@Composable
 private fun BusinessHeader(
     selectedTab: BusinessTab,
     onTabSelected: (BusinessTab) -> Unit,
@@ -209,6 +443,7 @@ private fun BusinessHeader(
     isLoading: Boolean,
     errorMessage: String?,
     onEditProduct: (String) -> Unit,
+    onQuickRestock: (ProductItem) -> Unit,
     onRetry: () -> Unit
 ) {
     Column(
@@ -245,6 +480,7 @@ private fun BusinessHeader(
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 onEditProduct = onEditProduct,
+                onQuickRestock = onQuickRestock,
                 onRetry = onRetry
             )
         }
@@ -307,6 +543,7 @@ internal fun StockAlertsButton(
     isLoading: Boolean,
     errorMessage: String?,
     onEditProduct: (String) -> Unit,
+    onQuickRestock: (ProductItem) -> Unit = {},
     onRetry: () -> Unit
 ) {
     var showAlerts by rememberSaveable {
@@ -319,7 +556,7 @@ internal fun StockAlertsButton(
         isLoading -> "Cargando alertas de inventario"
         errorMessage != null -> "Revisar error al cargar las alertas"
         alerts.isEmpty() -> "Inventario sin alertas"
-        else -> "${alerts.size} productos requieren reposición"
+        else -> alerts.size.toString() + " productos requieren reposición"
     }
 
     IconButton(
@@ -421,7 +658,7 @@ internal fun StockAlertsButton(
                         else -> {
                             Text(
                                 text = "Estos productos están en su mínimo " +
-                                        "o por debajo. Toca uno para revisarlo.",
+                                        "o por debajo. Repón stock rápido o toca para editar.",
                                 color = TextGray
                             )
 
@@ -445,37 +682,60 @@ internal fun StockAlertsButton(
                                         shape = RoundedCornerShape(14.dp),
                                         color = RedBg
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalArrangement =
-                                                Arrangement.spacedBy(5.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = product.name,
-                                                color = DarkBlue,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = product.name,
+                                                    color = DarkBlue,
+                                                    fontWeight = FontWeight.Bold
+                                                )
 
-                                            Text(
-                                                text = if (product.outOfStock) {
-                                                    "Sin stock"
-                                                } else {
-                                                    "Stock bajo"
+                                                Text(
+                                                    text = if (product.outOfStock) {
+                                                        "Sin stock"
+                                                    } else {
+                                                        "Stock bajo"
+                                                    },
+                                                    color = RedText,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.sp
+                                                )
+
+                                                Text(
+                                                    text = "Disp: " + product.stock + " · Mín: " + product.stockMinimum,
+                                                    color = TextGray,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+
+                                            Spacer(modifier = Modifier.width(8.dp))
+
+                                            Button(
+                                                onClick = {
+                                                    showAlerts = false
+                                                    onQuickRestock(product)
                                                 },
-                                                color = RedText,
-                                                fontWeight =
-                                                    FontWeight.SemiBold
-                                            )
-
-                                            Text(
-                                                text = "Disponible: ${product.stock}",
-                                                color = TextGray
-                                            )
-
-                                            Text(
-                                                text = "Mínimo: ${product.stockMinimum}",
-                                                color = TextGray
-                                            )
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = DarkBlue),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Stock", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
                                         }
                                     }
                                 }
@@ -546,6 +806,7 @@ private fun ProductsTabContent(
     onSearchChange: (String) -> Unit,
     onFilterSelected: (String) -> Unit,
     onEditProduct: (String) -> Unit,
+    onQuickRestock: (ProductItem) -> Unit,
     onDeactivateProduct: (String) -> Unit,
     onRetry: () -> Unit
 ) {
@@ -694,7 +955,7 @@ private fun ProductsTabContent(
 
                                     StoredProductPhoto(
                                         path = path,
-                                        description = "Foto de ${product.name}",
+                                        description = "Foto de " + product.name,
                                         modifier = Modifier
                                             .size(64.dp)
                                             .clip(RoundedCornerShape(10.dp))
@@ -719,9 +980,9 @@ private fun ProductsTabContent(
 
                                 Text(
                                     text = if (product.outOfStock) {
-                                        "Sin stock · Mínimo: ${product.stockMinimum}"
+                                        "Sin stock · Mínimo: " + product.stockMinimum
                                     } else {
-                                        "Stock bajo · Mínimo: ${product.stockMinimum}"
+                                        "Stock bajo · Mínimo: " + product.stockMinimum
                                     },
                                     color = RedText,
                                     fontSize = 12.sp,
@@ -730,11 +991,48 @@ private fun ProductsTabContent(
                             }
                         }
 
-                        ProductActionsMenu(
-                            isActive = product.active,
-                            onEdit = { onEditProduct(product.id) },
-                            onToggleActive = { onDeactivateProduct(product.id) }
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!product.type.contains("serv", ignoreCase = true)) {
+                                Surface(
+                                    onClick = { onQuickRestock(product) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (product.lowStock) RedBg else LightPurple,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (product.lowStock) RedText.copy(alpha = 0.35f)
+                                        else PurpleAi.copy(alpha = 0.35f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = null,
+                                            tint = if (product.lowStock) RedText else PurpleText,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "Stock",
+                                            color = if (product.lowStock) RedText else PurpleText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            ProductActionsMenu(
+                                isActive = product.active,
+                                onEdit = { onEditProduct(product.id) },
+                                onToggleActive = { onDeactivateProduct(product.id) }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -847,11 +1145,12 @@ private fun ProductActionsMenu(
             expanded = expanded,
             onDismissRequest = {
                 expanded = false
-            }
+            },
+            containerColor = Color.White
         ) {
             DropdownMenuItem(
                 text = {
-                    Text("Editar")
+                    Text("Editar", color = DarkBlue)
                 },
                 leadingIcon = {
                     Icon(
@@ -869,7 +1168,8 @@ private fun ProductActionsMenu(
             DropdownMenuItem(
                 text = {
                     Text(
-                        if (isActive) "Desactivar" else "Activar"
+                        text = if (isActive) "Desactivar" else "Activar",
+                        color = if (isActive) RedText else GreenText
                     )
                 },
                 leadingIcon = {
@@ -1181,7 +1481,7 @@ private fun InfoTabContent(
                             )
                     ) {
                         Text(
-                            text = "${(state.goalPercentage * 100).toInt()}%",
+                            text = (state.goalPercentage * 100).toInt().toString() + "%",
                             color = PurpleText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -1803,7 +2103,7 @@ private fun RegisteredExpensesList(
             if (byCategory) {
                 visibleGroups.forEach { group ->
                     val expanded = expandedCategory == group.key
-                    item(key = "category:${group.key}") {
+                    item(key = "category:" + group.key) {
                         ExpenseCategoryCard(
                             group = group,
                             expanded = expanded,
@@ -1811,7 +2111,7 @@ private fun RegisteredExpensesList(
                         )
                     }
                     if (expanded) {
-                        items(group.expenses, key = { "expense:${it.draft.id}" }) { expense ->
+                        items(group.expenses, key = { "expense:" + it.draft.id }) { expense ->
                             RegisteredExpenseCard(
                                 expense = expense,
                                 onEdit = onEdit,
@@ -1854,7 +2154,7 @@ private fun ExpenseCategoryCard(
                 Text(group.name, color = DarkBlue, fontWeight = FontWeight.Bold)
                 val count = group.expenses.size
                 Text(
-                    text = if (count == 1) "1 gasto" else "$count gastos",
+                    text = if (count == 1) "1 gasto" else count.toString() + " gastos",
                     color = TextGray,
                     fontSize = 12.sp
                 )
@@ -1900,7 +2200,7 @@ private fun RegisteredExpenseCard(
                 Text(draft.description, color = DarkBlue, fontWeight = FontWeight.Bold)
                 Text(draft.category, color = TextGray, fontSize = 12.sp)
                 Text(
-                    text = "${SaleDates.display(draft.expenseDate)} · ${draft.paymentMethod.label}",
+                    text = SaleDates.display(draft.expenseDate) + " · " + draft.paymentMethod.label,
                     color = TextGray,
                     fontSize = 12.sp
                 )

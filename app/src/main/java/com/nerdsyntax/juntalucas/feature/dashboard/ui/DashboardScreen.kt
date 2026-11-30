@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nerdsyntax.juntalucas.feature.dashboard.domain.DashboardPeriodFilter
 import com.nerdsyntax.juntalucas.feature.dashboard.ui.components.BusinessPieChartCard
@@ -150,6 +149,13 @@ fun DashboardScreen(
 
                 GoalSection(state)
 
+                state.comparativaMesAnteriorTexto?.let { texto ->
+                    MonthComparisonBanner(
+                        text = texto,
+                        isPositive = state.comparativaMesAnteriorPositiva
+                    )
+                }
+
                 KpiGridSection(state)
 
                 AiAccessSection(
@@ -245,8 +251,6 @@ private fun DashboardPurchaseDialog(
         )
     ) {
         if (!purchase.isSaving && !purchase.isSuccess && purchase.errorMessage == null) {
-            // Se conserva la firma actual de PaywallScreen. Los cambios de su
-            // formulario se harán en el siguiente paso, dentro de ese archivo.
             PaywallScreen(
                 onClose = onDismiss,
                 onSelectPlan = onSelectPlan
@@ -437,7 +441,7 @@ private fun HeaderSection(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Hola, ${state.userName}",
+                        text = "Hola, " + state.userName,
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -481,7 +485,11 @@ private fun GoalSection(state: DashboardUiState) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Meta mensual de ventas", color = Color.Gray, fontSize = 14.sp)
-                Text(if (state.metaMensual > 0) "${(progress * 100).toInt()}%" else "Sin meta", color = DarkBlue, fontWeight = FontWeight.Bold)
+                Text(
+                    if (state.metaMensual > 0) (progress * 100).toInt().toString() + "%" else "Sin meta",
+                    color = DarkBlue,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Spacer(modifier = Modifier.height(8.dp))
             LinearProgressIndicator(
@@ -492,9 +500,71 @@ private fun GoalSection(state: DashboardUiState) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${formatPesos(state.ventasMesActual)} alcanzados", color = Color.Gray, fontSize = 12.sp)
-                Text(if (state.metaMensual > 0) "Meta: ${formatPesos(state.metaMensual)}" else "Configúrala en Negocio", color = Color.LightGray, fontSize = 12.sp)
+                Text(formatPesos(state.ventasMesActual) + " alcanzados", color = Color.Gray, fontSize = 12.sp)
+                Text(
+                    if (state.metaMensual > 0) "Meta: " + formatPesos(state.metaMensual) else "Configúrala en Negocio",
+                    color = Color.LightGray,
+                    fontSize = 12.sp
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun MonthComparisonBanner(
+    text: String,
+    isPositive: Boolean?
+) {
+    val bgColor = when (isPositive) {
+        true -> Color(0xFFF0FDF4)
+        false -> Color(0xFFFEF2F2)
+        null -> Color(0xFFF1F5F9)
+    }
+    val contentColor = when (isPositive) {
+        true -> Color(0xFF15803D)
+        false -> Color(0xFFB91C1C)
+        null -> Color(0xFF475569)
+    }
+    val icon = when (isPositive) {
+        true -> Icons.Default.ArrowUpward
+        false -> Icons.Default.ArrowDownward
+        null -> Icons.Default.Info
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(contentColor.copy(alpha = 0.12f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Text(
+                text = text,
+                color = contentColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -666,7 +736,7 @@ private fun KpiCard(
                     ) {
                         Icon(
                             imageVector = icon,
-                            contentDescription = "Información sobre $title",
+                            contentDescription = "Información sobre " + title,
                             tint = color,
                             modifier = Modifier.size(18.dp)
                         )

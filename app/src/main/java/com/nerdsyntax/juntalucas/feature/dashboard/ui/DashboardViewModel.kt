@@ -16,7 +16,6 @@ import com.nerdsyntax.juntalucas.feature.dashboard.domain.DashboardPeriods
 import com.nerdsyntax.juntalucas.feature.movements.domain.Expense
 import com.nerdsyntax.juntalucas.feature.movements.domain.ExpensesRepository
 import com.nerdsyntax.juntalucas.feature.movements.domain.Sale
-import com.nerdsyntax.juntalucas.feature.movements.domain.SaleDates
 import com.nerdsyntax.juntalucas.feature.movements.domain.SalesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -106,8 +105,6 @@ class DashboardViewModel(
                         return@collectLatest
                     }
                     val version = sessionVersion
-                    // Estos observadores pertenecen a esta sesión. Al cambiar
-                    // de usuario, collectLatest cancela el scope y sus listeners.
                     coroutineScope {
                         launch {
                             observeUserName(uid).collect { name ->
@@ -195,6 +192,7 @@ class DashboardViewModel(
 
         awaitClose { listener.remove() }
     }
+
     private fun applySubscriptionResult(result: Result<String>) {
         result.fold(
             onSuccess = { plan ->
@@ -212,7 +210,7 @@ class DashboardViewModel(
                 }
             },
             onFailure = { error ->
-                val message = "No se pudo consultar tu plan. ${error.salesUserMessage()}"
+                val message = "No se pudo consultar tu plan. " + error.salesUserMessage()
                 subscriptionErrorMessage = message
                 _uiState.update {
                     it.copy(errorMessage = _purchaseState.value.errorMessage ?: message)
@@ -373,8 +371,6 @@ class DashboardViewModel(
                 val profileRef = firestore.collection("users").document(uid)
                     .collection("business").document("profile")
 
-                // Una transacción requiere conexión. No dejamos una compra
-                // pendiente en la caché para que parezca aplicada sin confirmación.
                 firestore.runTransaction { transaction ->
                     if (!isCurrentSession(uid, version)) {
                         throw DataValidationException("Tu sesión cambió durante la compra de prueba.")
@@ -391,7 +387,6 @@ class DashboardViewModel(
                         throw DataValidationException("Tu sesión cambió durante la compra de prueba.")
                     }
 
-                    // Conservamos los demás campos del negocio y de la suscripción.
                     transaction.update(profileRef, mapOf(
                         "suscripcion.plan" to selectedPlan,
                         "suscripcion.esSimulada" to true
@@ -419,7 +414,7 @@ class DashboardViewModel(
             } catch (error: Exception) {
                 if (!isCurrentSession(uid, version)) return@launch
 
-                val message = "No se pudo guardar el plan. ${error.salesUserMessage()}"
+                val message = "No se pudo guardar el plan. " + error.salesUserMessage()
                 _purchaseState.value = DashboardPurchaseState(
                     planId = selectedPlan,
                     errorMessage = message
@@ -490,9 +485,9 @@ class DashboardViewModel(
 
                 val csvContent = buildString {
                     appendLine("sep=;")
-                    appendLine("REPORTE FINANCIERO - ${nombreNegocio.uppercase()}")
-                    appendLine("Periodo exportado:;${start} al ${periodSelection.value.end}")
-                    appendLine("Meta mensual configurada:;$metaMensual")
+                    appendLine("REPORTE FINANCIERO - " + nombreNegocio.uppercase())
+                    appendLine("Periodo exportado:;" + start + " al " + periodSelection.value.end)
+                    appendLine("Meta mensual configurada:;" + metaMensual)
                     appendLine()
 
                     appendLine("VENTAS;;;;;GASTOS;;;;")
@@ -509,7 +504,7 @@ class DashboardViewModel(
 
                         val saleCols = if (sale != null) {
                             val nombre = sale.productName.replace(";", ",")
-                            "${sale.draft.saleDate};$nombre;${sale.draft.total};${sale.draft.paymentMethod.label}"
+                            sale.draft.saleDate + ";" + nombre + ";" + sale.draft.total + ";" + sale.draft.paymentMethod.label
                         } else {
                             ";;;"
                         }
@@ -519,28 +514,28 @@ class DashboardViewModel(
                         val expenseCols = if (expense != null) {
                             val desc = expense.draft.description.replace(";", ",")
                             val cat = expense.draft.category.replace(";", ",")
-                            "${expense.draft.expenseDate};$desc;$cat;${expense.draft.amount};${expense.draft.paymentMethod.label}"
+                            expense.draft.expenseDate + ";" + desc + ";" + cat + ";" + expense.draft.amount + ";" + expense.draft.paymentMethod.label
                         } else {
                             ";;;;"
                         }
 
-                        appendLine("$saleCols;$sepCol;$expenseCols")
+                        appendLine(saleCols + ";" + sepCol + ";" + expenseCols)
                     }
                 }
 
-                val fileName = "Reporte_${nombreNegocio.replace(" ", "_")}_${start}_${periodSelection.value.end}.csv"
+                val fileName = "Reporte_" + nombreNegocio.replace(" ", "_") + "_" + start + "_" + periodSelection.value.end + ".csv"
                 val file = java.io.File(context.cacheDir, fileName)
-                file.writeText("\uFEFF$csvContent", Charsets.UTF_8)
+                file.writeText("\uFEFF" + csvContent, Charsets.UTF_8)
 
                 val uri = androidx.core.content.FileProvider.getUriForFile(
                     context,
-                    "${context.packageName}.provider",
+                    context.packageName + ".provider",
                     file
                 )
 
                 val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/csv"
-                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Reporte Financiero ${periodSelection.value.end}")
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Reporte Financiero " + periodSelection.value.end)
                     putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
@@ -585,10 +580,10 @@ class DashboardViewModel(
             DashboardPeriodFilter.WEEK -> {
                 if (start.year == end.year && start.month == end.month) {
                     val format = DateTimeFormatter.ofPattern("MMM yy", locale)
-                    "${start.dayOfMonth}–${end.dayOfMonth} " + end.format(format).replace(".", "")
+                    start.dayOfMonth.toString() + "–" + end.dayOfMonth + " " + end.format(format).replace(".", "")
                 } else {
                     val format = DateTimeFormatter.ofPattern("d/M/yy", locale)
-                    "${start.format(format)}–${end.format(format)}"
+                    start.format(format) + "–" + end.format(format)
                 }
             }
             DashboardPeriodFilter.MONTH -> {
@@ -597,8 +592,57 @@ class DashboardViewModel(
             DashboardPeriodFilter.YEAR -> start.year.toString()
             DashboardPeriodFilter.CUSTOM -> {
                 val format = DateTimeFormatter.ofPattern("d/M/yy", locale)
-                "${start.format(format)}–${end.format(format)}"
+                start.format(format) + "–" + end.format(format)
             }
+        }
+    }
+
+    private fun resolveComparisonWindow(
+        selection: PeriodSelection,
+        range: DashboardDateRange
+    ): ComparisonWindow? {
+        val todayDate = LocalDate.parse(DashboardPeriods.today())
+        val start = LocalDate.parse(range.start)
+
+        return when (selection.filter) {
+            DashboardPeriodFilter.MONTH -> {
+                val selectedMonth = YearMonth.from(start)
+                val prevMonth = selectedMonth.minusMonths(1)
+                val prevMonthName = prevMonth.atDay(1)
+                    .format(DateTimeFormatter.ofPattern("MMMM", locale))
+                    .lowercase(locale)
+
+                if (selectedMonth == YearMonth.from(todayDate)) {
+                    val cutoffDay = minOf(todayDate.dayOfMonth, prevMonth.lengthOfMonth())
+                    ComparisonWindow(
+                        start = prevMonth.atDay(1).toString(),
+                        endExclusive = prevMonth.atDay(cutoffDay).plusDays(1).toString(),
+                        label = prevMonthName + " al día " + todayDate.dayOfMonth
+                    )
+                } else {
+                    ComparisonWindow(
+                        start = prevMonth.atDay(1).toString(),
+                        endExclusive = prevMonth.plusMonths(1).atDay(1).toString(),
+                        label = prevMonthName
+                    )
+                }
+            }
+            DashboardPeriodFilter.WEEK -> {
+                ComparisonWindow(
+                    start = start.minusWeeks(1).toString(),
+                    endExclusive = start.toString(),
+                    label = "la semana anterior"
+                )
+            }
+            DashboardPeriodFilter.YEAR -> {
+                val prevYearStart = start.minusYears(1)
+                ComparisonWindow(
+                    start = prevYearStart.toString(),
+                    endExclusive = start.toString(),
+                    label = prevYearStart.year.toString()
+                )
+            }
+            DashboardPeriodFilter.CUSTOM -> null
         }
     }
 
@@ -623,6 +667,8 @@ class DashboardViewModel(
                 mesesGrafico = emptyList(),
                 distribucionGastos = emptyList(),
                 ventasPorProducto = emptyList(),
+                comparativaMesAnteriorTexto = null,
+                comparativaMesAnteriorPositiva = null,
                 errorMessage = _purchaseState.value.errorMessage ?: subscriptionErrorMessage,
                 errorGraficos = null,
                 isLoading = true,
@@ -662,6 +708,7 @@ class DashboardViewModel(
             }
 
             val currentMonthRange = DashboardPeriods.monthRange()
+            val comparisonWindow = resolveComparisonWindow(selection, range)
 
             val periodData = combine(
                 salesSource.observeRange(uid, range.start, range.endExclusive),
@@ -670,13 +717,29 @@ class DashboardViewModel(
                 salesResult to expensesResult
             }
 
+            val comparisonFlow = if (comparisonWindow != null) {
+                salesSource.observeRange(uid, comparisonWindow.start, comparisonWindow.endExclusive)
+            } else {
+                flowOf(null)
+            }
+
+            val monthlyComparisonData = combine(
+                salesSource.observeRange(uid, currentMonthRange.start, currentMonthRange.endExclusive),
+                comparisonFlow
+            ) { currentMonthResult, prevPeriodResult ->
+                currentMonthResult to prevPeriodResult
+            }
+
             combine(
                 periodData,
-                salesSource.observeRange(uid, currentMonthRange.start, currentMonthRange.endExclusive)
-            ) { periodResults, monthlyResult ->
-                Triple(periodResults.first, periodResults.second, monthlyResult)
-            }.collect { (salesResult, expensesResult, monthlyResult) ->
+                monthlyComparisonData
+            ) { periodResults, monthResults ->
+                periodResults to monthResults
+            }.collect { (periodResults, monthResults) ->
                 if (authRepository.currentUser.value?.uid != uid) return@collect
+
+                val (salesResult, expensesResult) = periodResults
+                val (monthlyResult, previousPeriodResult) = monthResults
 
                 val periodError = salesResult.exceptionOrNull() ?: expensesResult.exceptionOrNull()
                 if (periodError != null) {
@@ -687,6 +750,7 @@ class DashboardViewModel(
                 val salesData = salesResult.getOrThrow()
                 val expensesData = expensesResult.getOrThrow()
                 val monthlyData = monthlyResult.getOrNull()
+                val prevPeriodData = previousPeriodResult?.getOrNull()
                 val additionalError = monthlyResult.exceptionOrNull()?.salesUserMessage() ?: businessError
 
                 render(
@@ -696,6 +760,8 @@ class DashboardViewModel(
                     sales = salesData.value,
                     expenses = expensesData.value,
                     monthlySales = monthlyData?.value.orEmpty(),
+                    comparisonWindow = comparisonWindow,
+                    previousPeriodSales = prevPeriodData?.value.orEmpty(),
                     fromCache = salesData.fromCache || expensesData.fromCache || (monthlyData?.fromCache == true),
                     periodFromCache = salesData.fromCache || expensesData.fromCache,
                     additionalError = additionalError
@@ -727,7 +793,9 @@ class DashboardViewModel(
                 movimientosRecientes = emptyList(),
                 mesesGrafico = emptyList(),
                 distribucionGastos = emptyList(),
-                ventasPorProducto = emptyList()
+                ventasPorProducto = emptyList(),
+                comparativaMesAnteriorTexto = null,
+                comparativaMesAnteriorPositiva = null
             )
         }
     }
@@ -784,6 +852,8 @@ class DashboardViewModel(
         sales: List<Sale>,
         expenses: List<Expense>,
         monthlySales: List<Sale>,
+        comparisonWindow: ComparisonWindow?,
+        previousPeriodSales: List<Sale>,
         fromCache: Boolean,
         periodFromCache: Boolean,
         additionalError: String?
@@ -810,9 +880,9 @@ class DashboardViewModel(
                     MovementRow(
                         date = it.draft.saleDate,
                         createdAt = it.createdAtMillis,
-                        id = "venta_${it.draft.id}",
+                        id = "venta_" + it.draft.id,
                         title = it.productName,
-                        amount = "+${formatClp(it.draft.total)}",
+                        amount = "+" + formatClp(it.draft.total),
                         income = true
                     )
                 } +
@@ -820,9 +890,9 @@ class DashboardViewModel(
                             MovementRow(
                                 date = it.draft.expenseDate,
                                 createdAt = it.createdAtMillis,
-                                id = "gasto_${it.draft.id}",
+                                id = "gasto_" + it.draft.id,
                                 title = it.draft.description,
-                                amount = "-${formatClp(it.draft.amount)}",
+                                amount = "-" + formatClp(it.draft.amount),
                                 income = false
                             )
                         }
@@ -871,14 +941,34 @@ class DashboardViewModel(
                     .thenBy { it.nombre }
             )
 
+        val currentMonthTotal = monthlySales.sumOf { it.draft.total }
+        val prevPeriodTotal = previousPeriodSales.sumOf { it.draft.total }
+
+        val (comparativaTexto, comparativaPositiva) = when {
+            comparisonWindow == null -> null to null
+            salesTotal == 0L && prevPeriodTotal == 0L -> null to null
+            prevPeriodTotal == 0L -> (
+                    "+" + formatClp(salesTotal) + " en ventas vs. " + comparisonWindow.label
+                    ) to true
+            else -> {
+                val diff = salesTotal - prevPeriodTotal
+                val pct = Math.round(diff.toDouble() / prevPeriodTotal.toDouble() * 100.0)
+                when {
+                    pct > 0L -> ("+" + pct + "% en ventas vs. " + comparisonWindow.label) to true
+                    pct < 0L -> (pct.toString() + "% en ventas vs. " + comparisonWindow.label) to false
+                    else -> ("Igual en ventas vs. " + comparisonWindow.label) to null
+                }
+            }
+        }
+
         _uiState.update {
             it.copy(
                 nombreNegocio = business?.nombreNegocio.orEmpty(),
                 metaMensual = business?.metaMensual ?: 0L,
                 ventasTotales = salesTotal,
-                ventasMesActual = monthlySales.sumOf {
-                        sale -> sale.draft.total
-                },
+                ventasMesActual = currentMonthTotal,
+                comparativaMesAnteriorTexto = comparativaTexto,
+                comparativaMesAnteriorPositiva = comparativaPositiva,
                 gastosTotales = expensesTotal,
                 ganancia = balance,
                 balanceMovimientos = balance,
@@ -915,7 +1005,7 @@ class DashboardViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = "Error de Firebase: ${e.localizedMessage}"
+                        errorMessage = "Error de Firebase: " + e.localizedMessage
                     )
                 }
             }
@@ -1017,6 +1107,12 @@ class DashboardViewModel(
         val filter: DashboardPeriodFilter,
         val start: String,
         val end: String
+    )
+
+    private data class ComparisonWindow(
+        val start: String,
+        val endExclusive: String,
+        val label: String
     )
 
     private data class MovementRow(
