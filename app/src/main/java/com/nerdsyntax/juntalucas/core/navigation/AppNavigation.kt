@@ -624,7 +624,6 @@ fun AppNavigation() {
                     state = state,
                     vm = vm,
                     isEmployee = session.isEmployee,
-                    onNavigateToTeam = { navController.navigate(Routes.TEAM) },
                     onNavigateToAccount = { navController.navigate(Routes.ACCOUNT) },
                     onNavigateToEditBusiness = {
                         businessVm.onTabSelected(BusinessTab.INFORMACION)

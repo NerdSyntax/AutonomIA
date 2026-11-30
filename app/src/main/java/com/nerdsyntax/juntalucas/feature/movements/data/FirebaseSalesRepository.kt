@@ -27,7 +27,9 @@ class FirebaseSalesRepository(
         firestore.collection("users").document(uid).collection("products").document(productId)
 
     override fun observeMonth(uid: String, month: String) =
-        observeRange(uid, "$month-01", "${SaleDates.shiftMonth(month, 1)}-01")
+        (month.trim().take(7).takeIf(SaleDates::validMonth) ?: SaleDates.today().take(7)).let { normalized ->
+            observeRange(uid, "$normalized-01", "${SaleDates.shiftMonth(normalized, 1)}-01")
+        }
 
     override fun observeRange(uid: String, startDate: String, endDateExclusive: String) = sales(uid)
         .whereGreaterThanOrEqualTo("saleDate", startDate)
@@ -45,7 +47,6 @@ class FirebaseSalesRepository(
             auth.requireOwner(draft.userId)
             val existing = transaction.get(saleRef)
             if (existing.exists()) {
-                // Retrying a committed request must not deduct inventory again.
                 if (existing.toSale(draft.userId).draft != draft)
                     throw DataValidationException("Esta venta ya fue guardada con otros datos. Revisa el listado antes de registrar otra.")
             } else {
@@ -55,7 +56,7 @@ class FirebaseSalesRepository(
                 if (!product.active) throw DataValidationException("El producto ya no está activo.")
                 val tracksStock = product.isProduct && product.trackStock
                 if (tracksStock && product.stock < draft.quantity)
-                    throw DataValidationException("Stock insuficiente: quedan ${product.stock} unidades.")
+                    throw DataValidationException("Stock insuficiente: quedan \${product.stock} unidades.")
                 transaction.set(saleRef, mapOf(
                     "id" to draft.id, "userId" to draft.userId, "saleDate" to draft.saleDate,
                     "createdAt" to FieldValue.serverTimestamp(), "productId" to draft.productId,
@@ -115,16 +116,50 @@ class FirebaseSalesRepository(
         auth.requireOwner(draft.userId)
     }
 
-    override suspend fun delete(uid: String, saleId: String): Result<Unit> = firestoreResult {
-        val reference = saleRef(uid, saleId)
+    override suspend fun delete(uid: String, saleId: String): Result<Unit> =
+        deleteGroup(uid, listOf(saleId))
+
+    override suspend fun deleteGroup(uid: String, saleIds: List<String>): Result<Unit> = firestoreResult {
+        val uniqueIds = saleIds.distinct()
+        if (uniqueIds.isEmpty()) throw DataValidationException("La venta no es válida.")
+        val references = uniqueIds.map { saleRef(uid, it) }
 
         firestore.runTransaction { transaction ->
             auth.requireOwner(uid)
-            val previous = requireSale(transaction.get(reference), uid)
-            if (previous.stockTracked) {
-                adjustStock(transaction, previous, previous.draft.quantity)
+            val loadedSales = references.map { ref ->
+                ref to requireSale(transaction.get(ref), uid)
             }
-            transaction.delete(reference)
+
+            val stockAdjustments = linkedMapOf<String, Pair<Long, String>>()
+            loadedSales.forEach { (_, sale) ->
+                if (sale.stockTracked) {
+                    val current = stockAdjustments[sale.draft.productId]
+                    val nextDelta = Math.addExact(current?.first ?: 0L, sale.draft.quantity)
+                    stockAdjustments[sale.draft.productId] = nextDelta to sale.draft.id
+                }
+            }
+
+            val productSnapshots = stockAdjustments.keys.associateWith { productId ->
+                val prodRef = productRef(uid, productId)
+                prodRef to transaction.get(prodRef)
+            }
+
+            stockAdjustments.forEach { (productId, adjustment) ->
+                val (delta, lastSaleId) = adjustment
+                val (prodRef, snapshot) = productSnapshots.getValue(productId)
+                if (snapshot.exists() && snapshot.getString("userId") == uid) {
+                    val currentStock = snapshot.getLong("stock")?.takeIf { it >= 0L } ?: 0L
+                    val nextStock = Math.addExact(currentStock, delta)
+                    transaction.update(prodRef, mapOf(
+                        "stock" to nextStock,
+                        "lastSaleId" to lastSaleId
+                    ))
+                }
+            }
+
+            loadedSales.forEach { (ref, _) ->
+                transaction.delete(ref)
+            }
             Unit
         }.await()
 
@@ -158,7 +193,7 @@ class FirebaseSalesRepository(
             throw DataValidationException("El stock supera el máximo permitido.")
         }
         if (nextStock < 0L) {
-            throw DataValidationException("Stock insuficiente: quedan $stock unidades adicionales.")
+            throw DataValidationException("Stock insuficiente: quedan \$stock unidades adicionales.")
         }
         transaction.update(reference, mapOf(
             "stock" to nextStock,
@@ -181,9 +216,12 @@ internal fun DocumentSnapshot.toSale(uid: String): Sale {
     draft.validate()
     check(draft.userId == uid && getString("id") == id && getLong("total") == draft.total) { "Invalid sale" }
     return Sale(
-        draft, getString("productName") ?: error("Missing name"), getLong("unitCost"),
-        // A local pending write may not have its server timestamp yet.
-        getTimestamp("createdAt")?.toDate()?.time ?: 0L,
-        getBoolean("stockTracked") ?: error("Missing stock policy")
+        draft = draft,
+        productName = getString("productName") ?: error("Missing name"),
+        unitCost = getLong("unitCost"),
+        createdAtMillis = getTimestamp("createdAt")?.toDate()?.time ?: 0L,
+        stockTracked = getBoolean("stockTracked") ?: error("Missing stock policy"),
+        cartGroupId = getString("cartGroupId"),
+        soldByName = getString("soldByName")
     )
 }

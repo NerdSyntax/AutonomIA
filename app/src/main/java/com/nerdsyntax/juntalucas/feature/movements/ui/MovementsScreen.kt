@@ -12,8 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -109,11 +112,9 @@ fun MovementsScreen(
                     if (!isDeleting && !showDeleteConfirmation.value) closeDetail()
                 },
                 actionsEnabled = !isDeleting && !showDeleteConfirmation.value,
-                onEdit = if (edit == null) null else {
-                    {
-                        closeDetail()
-                        edit(movement.id)
-                    }
+                onEdit = if (edit == null) null else { targetId ->
+                    closeDetail()
+                    edit(targetId)
                 },
                 onRequestDelete = if (delete == null) null else {
                     {
@@ -127,6 +128,7 @@ fun MovementsScreen(
                 DeleteMovementDialog(
                     title = movement.title,
                     isSale = movement.isIncome,
+                    itemCount = movement.saleIds.size,
                     isDeleting = isDeleting,
                     errorMessage = errorMessage,
                     onConfirm = { delete(movement.id) },
@@ -340,7 +342,7 @@ fun MovementsScreen(
                         onValueChange = onSearchChange,
                         placeholder = {
                             Text(
-                                text = if (isSalesTab) "Buscar venta por nombre..." else "Buscar gasto por descripción...",
+                                text = if (isSalesTab) "Buscar venta por producto o vendedor..." else "Buscar gasto por descripción...",
                                 color = TextGray.copy(alpha = 0.6f),
                                 fontSize = 14.sp
                             )
@@ -701,11 +703,13 @@ private fun MovementDetailSheet(
     movement: MovementItem,
     onDismiss: () -> Unit,
     actionsEnabled: Boolean,
-    onEdit: (() -> Unit)?,
+    onEdit: ((String) -> Unit)?,
     onRequestDelete: (() -> Unit)?
 ) {
     val accentColor = if (movement.isIncome) GreenPos else RedNeg
     val badgeBg = if (movement.isIncome) GreenSoftBg else RedSoftBg
+    val sellerName = remember(movement.soldByName) { formatShortName(movement.soldByName) }
+    val isMultiItemSale = movement.isIncome && movement.items.size > 1
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -725,7 +729,11 @@ private fun MovementDetailSheet(
                 color = badgeBg
             ) {
                 Text(
-                    text = if (movement.isIncome) "Detalle de venta" else "Detalle de gasto",
+                    text = when {
+                        isMultiItemSale -> "Boleta · ${movement.items.size} productos"
+                        movement.isIncome -> "Detalle de venta"
+                        else -> "Detalle de gasto"
+                    },
                     color = accentColor,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -747,6 +755,64 @@ private fun MovementDetailSheet(
                 fontWeight = FontWeight.ExtraBold
             )
 
+            if (movement.isIncome && movement.items.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = LightBg,
+                    border = BorderStroke(1.dp, BorderLight),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "Productos",
+                            color = TextGray,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        movement.items.forEachIndexed { index, item ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${item.quantity}x ${item.productName}",
+                                    color = DarkBlue,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = item.amount,
+                                    color = DarkBlue,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (isMultiItemSale && onEdit != null) {
+                                    IconButton(
+                                        onClick = { onEdit(item.saleId) },
+                                        enabled = actionsEnabled,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = "Editar producto",
+                                            tint = BrandPurple,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (index < movement.items.lastIndex) {
+                                HorizontalDivider(color = BorderLight)
+                            }
+                        }
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = LightBg,
@@ -765,14 +831,30 @@ private fun MovementDetailSheet(
                         label = "Medio de pago",
                         value = movement.paymentMethod
                     )
+                    if (movement.isIncome && sellerName != null) {
+                        HorizontalDivider(color = BorderLight)
+                        DetailInfoRow(
+                            icon = Icons.Outlined.Person,
+                            label = "Registrado por",
+                            value = sellerName
+                        )
+                    }
+                    if (movement.note.isNotBlank()) {
+                        HorizontalDivider(color = BorderLight)
+                        DetailInfoRow(
+                            icon = Icons.Outlined.Notes,
+                            label = "Nota",
+                            value = movement.note
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            if (onEdit != null) {
+            if (onEdit != null && !isMultiItemSale) {
                 Button(
-                    onClick = onEdit,
+                    onClick = { onEdit(movement.id) },
                     enabled = actionsEnabled,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DarkBlue),
@@ -801,7 +883,11 @@ private fun MovementDetailSheet(
                         .height(52.dp)
                 ) {
                     Text(
-                        text = if (movement.isIncome) "Eliminar venta" else "Eliminar gasto",
+                        text = when {
+                            isMultiItemSale -> "Eliminar venta completa"
+                            movement.isIncome -> "Eliminar venta"
+                            else -> "Eliminar gasto"
+                        },
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
@@ -849,6 +935,7 @@ private fun DetailInfoRow(
 private fun DeleteMovementDialog(
     title: String,
     isSale: Boolean,
+    itemCount: Int,
     isDeleting: Boolean,
     errorMessage: String?,
     onConfirm: () -> Unit,
@@ -869,7 +956,11 @@ private fun DeleteMovementDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Se eliminará «$title» y se actualizarán los totales.",
+                    text = if (isSale && itemCount > 1) {
+                        "Se eliminará esta boleta completa ($itemCount productos) y se actualizarán los totales."
+                    } else {
+                        "Se eliminará «$title» y se actualizarán los totales."
+                    },
                     color = TextGray,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -909,4 +1000,13 @@ private fun DeleteMovementDialog(
             }
         }
     )
+}
+
+private fun formatShortName(fullName: String?): String? {
+    val parts = fullName?.trim()?.split(Regex("\\s+"))?.filter { it.isNotBlank() }.orEmpty()
+    return when {
+        parts.isEmpty() -> null
+        parts.size == 1 -> parts[0]
+        else -> "${parts[0]} ${parts[1].first().uppercaseChar()}."
+    }
 }

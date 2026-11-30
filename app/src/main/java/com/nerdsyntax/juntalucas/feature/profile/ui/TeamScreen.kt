@@ -28,6 +28,7 @@ import kotlinx.coroutines.tasks.await
 
 private val DarkBlue = Color(0xFF0F2A4A)
 private val TextGray = Color(0xFF475569)
+private val TextMuted = Color(0xFF94A3B8)
 private val BorderLight = Color(0xFFE2E8F0)
 private val GreenSuccess = Color(0xFF15803D)
 private val GreenSoftBg = Color(0xFFF0FDF4)
@@ -60,6 +61,10 @@ fun EmployeesTabContent(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isCreating by remember { mutableStateOf(false) }
+
+    var employeeToToggle by remember { mutableStateOf<EmployeeItem?>(null) }
+    var employeeToDelete by remember { mutableStateOf<EmployeeItem?>(null) }
+    var isProcessingAction by remember { mutableStateOf(false) }
 
     val maxEmployees = when (plan.uppercase()) {
         "PLUS" -> 3
@@ -127,6 +132,54 @@ fun EmployeesTabContent(
                     }.onFailure { err ->
                         errorMessage = err.localizedMessage ?: "No se pudo crear el empleado"
                     }
+                }
+            }
+        )
+    }
+
+    employeeToToggle?.let { emp ->
+        val isDisabled = emp.status == "DISABLED"
+        ToggleEmployeeStatusDialog(
+            employeeName = emp.name,
+            isCurrentlyDisabled = isDisabled,
+            isProcessing = isProcessingAction,
+            onDismiss = { if (!isProcessingAction) employeeToToggle = null },
+            onConfirm = {
+                val nextStatus = if (isDisabled) "ACTIVE" else "DISABLED"
+                scope.launch {
+                    isProcessingAction = true
+                    val result = runCatching {
+                        db.collection("users").document(emp.uid)
+                            .update("status", nextStatus).await()
+                    }
+                    isProcessingAction = false
+                    employeeToToggle = null
+                    result.onFailure {
+                        errorMessage = it.localizedMessage ?: "No se pudo actualizar el estado del empleado"
+                    }
+                    loadTeam()
+                }
+            }
+        )
+    }
+
+    employeeToDelete?.let { emp ->
+        DeleteEmployeeDialog(
+            employeeName = emp.name,
+            isProcessing = isProcessingAction,
+            onDismiss = { if (!isProcessingAction) employeeToDelete = null },
+            onConfirm = {
+                scope.launch {
+                    isProcessingAction = true
+                    val result = runCatching {
+                        db.collection("users").document(emp.uid).delete().await()
+                    }
+                    isProcessingAction = false
+                    employeeToDelete = null
+                    result.onFailure {
+                        errorMessage = it.localizedMessage ?: "No se pudo eliminar el empleado"
+                    }
+                    loadTeam()
                 }
             }
         )
@@ -229,32 +282,16 @@ fun EmployeesTabContent(
 
                     Row {
                         IconButton(
-                            onClick = {
-                                val next = if (isDisabled) "ACTIVE" else "DISABLED"
-                                scope.launch {
-                                    runCatching {
-                                        db.collection("users").document(emp.uid)
-                                            .update("status", next).await()
-                                    }
-                                    loadTeam()
-                                }
-                            }
+                            onClick = { employeeToToggle = emp }
                         ) {
                             Icon(
                                 imageVector = if (isDisabled) Icons.Outlined.CheckCircle else Icons.Outlined.Block,
-                                contentDescription = null,
+                                contentDescription = if (isDisabled) "Activar" else "Desactivar",
                                 tint = if (isDisabled) GreenSuccess else RedDanger
                             )
                         }
                         IconButton(
-                            onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        db.collection("users").document(emp.uid).delete().await()
-                                    }
-                                    loadTeam()
-                                }
-                            }
+                            onClick = { employeeToDelete = emp }
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Eliminar", tint = TextGray)
                         }
@@ -263,6 +300,121 @@ fun EmployeesTabContent(
             }
         }
     }
+}
+
+@Composable
+private fun ToggleEmployeeStatusDialog(
+    employeeName: String,
+    isCurrentlyDisabled: Boolean,
+    isProcessing: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = if (isCurrentlyDisabled) "¿Activar empleado?" else "¿Desactivar empleado?",
+                color = DarkBlue,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = if (isCurrentlyDisabled) {
+                    "«$employeeName» volverá a tener acceso al Modo Empleado para registrar ventas."
+                } else {
+                    "«$employeeName» no podrá iniciar sesión ni registrar ventas hasta que lo vuelvas a activar."
+                },
+                color = TextGray,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isProcessing,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isCurrentlyDisabled) GreenSuccess else RedDanger
+                )
+            ) {
+                Text(
+                    text = when {
+                        isProcessing -> "Guardando..."
+                        isCurrentlyDisabled -> "Activar"
+                        else -> "Desactivar"
+                    },
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isProcessing
+            ) {
+                Text("Cancelar", color = TextMuted, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteEmployeeDialog(
+    employeeName: String,
+    isProcessing: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = "¿Eliminar empleado?",
+                color = DarkBlue,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = "Se eliminará a «$employeeName» de tu equipo y perderá el acceso al negocio. Sus ventas ya registradas se conservarán.",
+                color = TextGray,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isProcessing,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = RedDanger)
+            ) {
+                Text(
+                    text = if (isProcessing) "Eliminando..." else "Eliminar",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isProcessing
+            ) {
+                Text("Cancelar", color = TextMuted, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
 
 @Composable
@@ -334,7 +486,7 @@ private fun CreateEmployeeDialog(
         },
         dismissButton = {
             TextButton(enabled = !isCreating, onClick = onDismiss) {
-                Text("Cancelar", color = TextGray, fontWeight = FontWeight.Bold)
+                Text("Cancelar", color = TextMuted, fontWeight = FontWeight.Bold)
             }
         }
     )

@@ -11,7 +11,6 @@ import com.nerdsyntax.juntalucas.feature.movements.domain.Sale
 import com.nerdsyntax.juntalucas.feature.movements.domain.SaleDates
 import com.nerdsyntax.juntalucas.feature.movements.domain.SalesRepository
 import com.nerdsyntax.juntalucas.feature.movements.domain.summarizeExpenses
-import com.nerdsyntax.juntalucas.feature.movements.domain.summarizeSales
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -261,7 +260,16 @@ class MovementsViewModel(
             )
             return
         }
-        if (sales.none { it.draft.id == saleId && it.draft.userId == uid }) {
+
+        val matchingSale = sales.firstOrNull { it.draft.id == saleId && it.draft.userId == uid }
+        val groupKey = matchingSale?.cartGroupId?.takeIf { it.isNotBlank() }
+        val targetIds = if (groupKey != null) {
+            sales.filter { it.cartGroupId == groupKey && it.draft.userId == uid }.map { it.draft.id }
+        } else {
+            listOfNotNull(matchingSale?.draft?.id)
+        }
+
+        if (targetIds.isEmpty()) {
             _saleDeletion.value = SaleDeletionState(
                 saleId = saleId,
                 errorMessage = "Esta venta ya no está disponible. Actualiza el listado."
@@ -271,7 +279,11 @@ class MovementsViewModel(
 
         _saleDeletion.value = SaleDeletionState(saleId = saleId, isDeleting = true)
         saleDeleteJob = viewModelScope.launch {
-            val result = repository.delete(uid, saleId)
+            val result = if (targetIds.size > 1) {
+                repository.deleteGroup(uid, targetIds)
+            } else {
+                repository.delete(uid, targetIds.first())
+            }
             if (auth.currentUser.value?.uid != uid || activeUid != uid) return@launch
 
             _saleDeletion.value = result.fold(
@@ -337,12 +349,13 @@ class MovementsViewModel(
                     visible.map { expense ->
                         val draft = expense.draft
                         MovementItem(
-                            draft.id,
-                            draft.description,
-                            SaleDates.display(draft.expenseDate),
-                            draft.paymentMethod.label,
-                            "-${formatClp(draft.amount)}",
-                            false
+                            id = draft.id,
+                            title = draft.description,
+                            date = SaleDates.display(draft.expenseDate),
+                            paymentMethod = draft.paymentMethod.label,
+                            amount = "-" + formatClp(draft.amount),
+                            isIncome = false,
+                            note = draft.note
                         )
                     }
                 }
@@ -350,22 +363,42 @@ class MovementsViewModel(
             return
         }
 
-        val visible = sales.filter { sale ->
-            val matchesFilter = state.selectedFilter == "Todos" ||
-                    sale.draft.paymentMethod.label == state.selectedFilter
+        val groupedSales = sales
+            .groupBy { sale -> sale.cartGroupId?.takeIf { it.isNotBlank() } ?: sale.draft.id }
+            .values
+            .map { group ->
+                group.sortedWith(
+                    compareByDescending<Sale> { it.createdAtMillis }.thenBy { it.draft.id }
+                )
+            }
+            .filter { group ->
+                val matchesFilter = state.selectedFilter == "Todos" ||
+                        group.any { it.draft.paymentMethod.label == state.selectedFilter }
 
-            val matchesQuery = query.isBlank() ||
+                val matchesQuery = query.isBlank() || group.any { sale ->
                     sale.productName.contains(query, ignoreCase = true) ||
-                    sale.draft.note.contains(query, ignoreCase = true)
+                            sale.draft.note.contains(query, ignoreCase = true) ||
+                            (sale.soldByName?.contains(query, ignoreCase = true) == true)
+                }
 
-            matchesFilter && matchesQuery
-        }.sortedWith(
-            compareByDescending<Sale> { it.draft.saleDate }
-                .thenByDescending { it.createdAtMillis }
-                .thenBy { it.draft.id }
-        )
+                matchesFilter && matchesQuery
+            }
+            .sortedWith(
+                compareByDescending<List<Sale>> { it.first().draft.saleDate }
+                    .thenByDescending { group -> group.maxOf { it.createdAtMillis } }
+                    .thenBy { it.first().draft.id }
+            )
 
-        val summary = runCatching { summarizeSales(visible) }
+        val summary = runCatching {
+            val total = groupedSales.fold(0L) { sum, group ->
+                val groupTotal = group.fold(0L) { acc, sale -> Math.addExact(acc, sale.draft.total) }
+                Math.addExact(sum, groupTotal)
+            }
+            val count = groupedSales.size.toLong()
+            val average = if (count == 0L) 0L else total / count + if ((total % count) * 2 >= count) 1 else 0
+            total to average
+        }
+
         val message = salesError ?: if (summary.isFailure) {
             "El total del período supera el rango admitido."
         } else {
@@ -380,24 +413,42 @@ class MovementsViewModel(
             totalVendido = if (salesLoading || message != null) {
                 "—"
             } else {
-                formatClp(summary.getOrThrow().total)
+                formatClp(summary.getOrThrow().first)
             },
             ticketPromedio = if (salesLoading || message != null) {
                 "—"
             } else {
-                formatClp(summary.getOrThrow().average)
+                formatClp(summary.getOrThrow().second)
             },
             movements = if (message != null) {
                 emptyList()
             } else {
-                visible.map { sale ->
+                groupedSales.map { group ->
+                    val first = group.first()
+                    val groupTotal = group.sumOf { it.draft.total }
+                    val title = if (group.size == 1) {
+                        first.productName
+                    } else {
+                        first.productName + " + " + (group.size - 1) + " más"
+                    }
                     MovementItem(
-                        sale.draft.id,
-                        sale.productName,
-                        SaleDates.display(sale.draft.saleDate),
-                        sale.draft.paymentMethod.label,
-                        "+${formatClp(sale.draft.total)}",
-                        true
+                        id = first.draft.id,
+                        title = title,
+                        date = SaleDates.display(first.draft.saleDate),
+                        paymentMethod = first.draft.paymentMethod.label,
+                        amount = "+" + formatClp(groupTotal),
+                        isIncome = true,
+                        saleIds = group.map { it.draft.id },
+                        items = group.map { sale ->
+                            MovementLineItem(
+                                saleId = sale.draft.id,
+                                productName = sale.productName,
+                                quantity = sale.draft.quantity,
+                                amount = formatClp(sale.draft.total)
+                            )
+                        },
+                        soldByName = group.firstNotNullOfOrNull { it.soldByName?.takeIf(String::isNotBlank) },
+                        note = group.firstNotNullOfOrNull { it.draft.note.takeIf(String::isNotBlank) }.orEmpty()
                     )
                 }
             }

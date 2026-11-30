@@ -1077,6 +1077,13 @@ private suspend fun saveOwnerCartSales(
     note: String
 ): Result<Unit> {
     return try {
+        val ownerDoc = runCatching {
+            db.collection("users").document(ownerUid).get().await()
+        }.getOrNull()
+        val soldByName = ownerDoc?.getString("name")?.takeIf { it.isNotBlank() }
+            ?: FirebaseAuth.getInstance().currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: "Dueño"
+
         val cartGroupId = UUID.randomUUID().toString()
         db.runTransaction { tx ->
             val snapshots = entries.map { entry ->
@@ -1130,6 +1137,8 @@ private suspend fun saveOwnerCartSales(
                     "paymentMethod" to paymentMethod,
                     "note" to note,
                     "stockTracked" to stockTracked,
+                    "soldByUid" to ownerUid,
+                    "soldByName" to soldByName,
                     "cartGroupId" to cartGroupId
                 )
                 tx.set(saleRef, saleData)
