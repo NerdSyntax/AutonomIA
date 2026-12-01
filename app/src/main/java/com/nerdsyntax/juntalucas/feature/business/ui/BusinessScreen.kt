@@ -520,17 +520,17 @@ private fun BusinessHeader(
             )
 
             TabPill(
-                text = "Info",
-                isSelected = selectedTab == BusinessTab.INFORMACION,
-                modifier = Modifier.weight(0.75f),
-                onClick = { onTabSelected(BusinessTab.INFORMACION) }
-            )
-
-            TabPill(
                 text = "Empleados",
                 isSelected = selectedTab == BusinessTab.EMPLEADOS,
                 modifier = Modifier.weight(1.1f),
                 onClick = { onTabSelected(BusinessTab.EMPLEADOS) }
+            )
+
+            TabPill(
+                text = "Info",
+                isSelected = selectedTab == BusinessTab.INFORMACION,
+                modifier = Modifier.weight(0.75f),
+                onClick = { onTabSelected(BusinessTab.INFORMACION) }
             )
         }
     }
@@ -543,11 +543,52 @@ internal fun StockAlertsButton(
     isLoading: Boolean,
     errorMessage: String?,
     onEditProduct: (String) -> Unit,
-    onQuickRestock: (ProductItem) -> Unit = {},
+    onQuickRestock: ((ProductItem) -> Unit)? = null,
     onRetry: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { FirebaseFirestore.getInstance() }
+    val auth = remember { FirebaseAuth.getInstance() }
+
     var showAlerts by rememberSaveable {
         mutableStateOf(false)
+    }
+    var localProductToRestock by remember { mutableStateOf<ProductItem?>(null) }
+    var isLocalRestocking by remember { mutableStateOf(false) }
+
+    localProductToRestock?.let { product ->
+        QuickRestockDialog(
+            product = product,
+            isSaving = isLocalRestocking,
+            onDismiss = { if (!isLocalRestocking) localProductToRestock = null },
+            onConfirm = { delta ->
+                val uid = auth.currentUser?.uid
+                if (uid.isNullOrBlank()) {
+                    Toast.makeText(context, "Sesión no válida", Toast.LENGTH_SHORT).show()
+                    return@QuickRestockDialog
+                }
+                scope.launch {
+                    isLocalRestocking = true
+                    val result = addProductStock(db, uid, product.id, delta)
+                    isLocalRestocking = false
+                    result.onSuccess { newStock ->
+                        localProductToRestock = null
+                        Toast.makeText(
+                            context,
+                            "Stock actualizado: " + newStock + " unidades",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            err.localizedMessage ?: "No se pudo actualizar el stock",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
     }
 
     val canShowCount = !isLoading && errorMessage == null
@@ -722,7 +763,11 @@ internal fun StockAlertsButton(
                                             Button(
                                                 onClick = {
                                                     showAlerts = false
-                                                    onQuickRestock(product)
+                                                    if (onQuickRestock != null) {
+                                                        onQuickRestock(product)
+                                                    } else {
+                                                        localProductToRestock = product
+                                                    }
                                                 },
                                                 shape = RoundedCornerShape(10.dp),
                                                 colors = ButtonDefaults.buttonColors(containerColor = DarkBlue),

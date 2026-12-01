@@ -675,11 +675,37 @@ private fun KpiGridSection(state: DashboardUiState) {
     ayuda?.let { (titulo, mensaje) ->
         AlertDialog(
             onDismissRequest = { ayuda = null },
-            title = { Text(titulo) },
-            text = { Text(mensaje) },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(20.dp),
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = PurpleAi
+                )
+            },
+            title = {
+                Text(
+                    text = titulo,
+                    color = DarkBlue,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = mensaje,
+                    color = Color(0xFF475569),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { ayuda = null }) {
-                    Text("Entendido")
+                    Text(
+                        text = "Entendido",
+                        color = PurpleAi,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         )
